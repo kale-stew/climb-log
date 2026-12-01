@@ -85,7 +85,13 @@ describe('runSync', () => {
     const response = await runSync(env(db))
     const body = (await response.json()) as { results: Array<{ table: string; errors: string[] }> }
 
-    expect(body.results.map(r => r.table)).toEqual(['climbs', 'peaks', 'gear', 'photo_slugs'])
+    expect(body.results.map(r => r.table)).toEqual([
+      'climbs',
+      'peaks',
+      'gear',
+      'photo_slugs',
+      'climb_locations',
+    ])
     expect(body.results[0].errors[0]).toMatch(/Failed to write climbs: D1 down/)
   })
 })

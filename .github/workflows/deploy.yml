@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Actions → Deploy → Run workflow: redeploy production from main without a new commit.
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -128,8 +130,9 @@ jobs:
         env:
           PREVIEW_URL: ${{ steps.deploy-preview.outputs.preview_url }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        # A just-created workers.dev hostname can 404 (error 1042) for a few seconds.
         run: |
-          curl -sS --fail-with-body -X POST "$PREVIEW_URL/api/cron" \
+          curl -sS --fail-with-body --retry 6 --retry-delay 10 --retry-all-errors -X POST "$PREVIEW_URL/api/cron" \
             -H "Origin: $PREVIEW_URL" \
             -H "Authorization: Bearer $CRON_SECRET"
 
@@ -192,7 +195,7 @@ jobs:
 
       # Production deployment on push to main
       - name: Create Production Deployment
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         id: prod-deployment
         uses: actions/github-script@v7
         with:
@@ -210,14 +213,21 @@ jobs:
           result-encoding: string
 
       - name: Deploy to Production
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         id: deploy-prod
         run: |
           npx wrangler deploy
           echo "prod_url=https://climb-log.kylieski.workers.dev" >> $GITHUB_OUTPUT
 
+      # The GitHub secret is the source of truth, so production can't drift from it.
+      - name: Set production secrets
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: printf '%s' "$CRON_SECRET" | npx wrangler secret put CRON_SECRET
+
       - name: Update Production Deployment Status
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/github-script@v7
         with:
           script: |
