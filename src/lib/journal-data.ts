@@ -28,18 +28,27 @@ const peakKey = (name: string) =>
   name.replace(/["“”]/g, '').replace(/\s+/g, ' ').trim().toLowerCase()
 
 /**
- * Distinct peaks reached: every outing's `summits` list (comma-joined) plus the
- * Colorado peak list's completed entries, which covers peaks no outing names.
- * Repeat summits count once.
+ * Count summit occasions from outing records, including repeat ascents. The
+ * completed Colorado peak list is a fallback for peaks without an outing entry;
+ * don't count a peak twice when it appears in both sources.
  */
-export function countSummits(names: (string | null)[]): number {
-  const peaks = new Set<string>()
-  for (const value of names) {
-    for (const name of value?.split(',') ?? []) {
-      if (name.trim()) peaks.add(peakKey(name))
-    }
-  }
-  return peaks.size
+export function countSummits(
+  outingNames: (string | null)[],
+  completedPeakNames: (string | null)[] = [],
+): number {
+  const outingPeaks = outingNames
+    .flatMap(value => value?.split(',') ?? [])
+    .map(name => peakKey(name))
+    .filter(Boolean)
+  const outingPeakNames = new Set(outingPeaks)
+  const fallbackPeaks = new Set(
+    completedPeakNames
+      .flatMap(value => value?.split(',') ?? [])
+      .map(name => peakKey(name))
+      .filter(name => name && !outingPeakNames.has(name)),
+  )
+
+  return outingPeaks.length + fallbackPeaks.size
 }
 
 /** Load every outing with a preview image plus the canonical photo list. */
@@ -74,7 +83,8 @@ export async function loadJournal(env: JournalEnv, previewWidth = 800): Promise<
         miles: Math.round(outings.reduce((sum, outing) => sum + (outing.distance ?? 0), 0)),
         gain: Math.round(outings.reduce((sum, outing) => sum + (outing.gain ?? 0), 0)),
         summits: countSummits(
-          summitsResult.flatMap(result => (result.results ?? []).map(row => row.name)),
+          (summitsResult[0].results ?? []).map(row => row.name),
+          (summitsResult[1].results ?? []).map(row => row.name),
         ),
         firstDate: outings.filter(outing => outing.date).at(-1)?.date ?? null,
       },
