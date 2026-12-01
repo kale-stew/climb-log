@@ -131,8 +131,13 @@ jobs:
           PREVIEW_URL: ${{ steps.deploy-preview.outputs.preview_url }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         # A just-created workers.dev hostname can 404 (error 1042) for a few seconds.
+        # Wait for it, then sync once: a failed sync must not be retried into repeat runs.
         run: |
-          curl -sS --fail-with-body --retry 6 --retry-delay 10 --retry-all-errors -X POST "$PREVIEW_URL/api/cron" \
+          for attempt in $(seq 1 12); do
+            [ "$(curl -s -o /dev/null -w '%{http_code}' "$PREVIEW_URL/")" = "200" ] && break
+            sleep 5
+          done
+          curl -sS --fail-with-body -X POST "$PREVIEW_URL/api/cron" \
             -H "Origin: $PREVIEW_URL" \
             -H "Authorization: Bearer $CRON_SECRET"
 
