@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers'
 import { Client, isNotionClientError } from '@notionhq/client'
 import type { APIRoute } from 'astro'
 import { fillAboutStep } from '../../lib/about-photos'
+import { fetchPhotoLocations, syncClimbLocations } from '../../lib/climb-locations'
 import { type GearAssetsRpc, syncGearImages } from '../../lib/gear-images'
 import {
   expandRelations,
@@ -169,6 +170,8 @@ export async function runSync(runtimeEnv: Cloudflare.Env): Promise<Response> {
 
     results.push(await syncSlugs(DB, runtimeEnv.PHOTOS_API_ORIGIN))
 
+    results.push(await syncLocations(DB, runtimeEnv.PHOTOS_API_ORIGIN))
+
     const aboutPhotos = await fillAboutStep(runtimeEnv.PHOTO_COLLECTIONS)
     if (aboutPhotos) results.push(aboutPhotos)
 
@@ -331,6 +334,48 @@ export async function syncSlugs(
     result.errors.push(`Failed to sync photo slugs: ${formatError(error)}`)
   }
   return result
+}
+
+/**
+ * Pin new outings on the place maps from their linked photos' GPS. Reads
+ * photos-api; writes only climb-log's own climb_locations table, and only for
+ * outings without a pin.
+ */
+export async function syncLocations(
+  DB: D1Database,
+  apiOrigin: string | undefined,
+  fetchFn?: typeof fetch,
+): Promise<SyncResult> {
+  if (!apiOrigin) {
+    return {
+      table: 'climb_locations',
+      inserted: 0,
+      updated: 0,
+      deleted: 0,
+      errors: ['PHOTOS_API_ORIGIN is not configured'],
+    }
+  }
+  try {
+    const result = await syncClimbLocations(DB, await fetchPhotoLocations(apiOrigin, fetchFn))
+    logSync('info', 'Synced outing locations', {
+      inserted: result.inserted,
+      unplaced: result.unplaced.length,
+    })
+    if (result.outside_map.length > 0) {
+      logSync('warn', 'Outing pins fall outside their maps; widen the frame and run npm run maps', {
+        outside_map: result.outside_map,
+      })
+    }
+    return result
+  } catch (error) {
+    return {
+      table: 'climb_locations',
+      inserted: 0,
+      updated: 0,
+      deleted: 0,
+      errors: [`Failed to sync outing locations: ${formatError(error)}`],
+    }
+  }
 }
 
 /**

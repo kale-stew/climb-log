@@ -55,7 +55,9 @@ This repository deploys `kylies.photos`, including climbs, long-form content, ge
 ## Place Maps
 
 - `/places` and `/places/{slug}` draw static maps from `public/maps/` (rebuild with `npm run maps [slug...]`) and pins from `climb_locations`, one approximate position per outing kept outside the Notion-synced `climbs` table. Coordinates are rounded to 2 decimals; never store or publish finer.
-- New outings get no pin until they have a location. After a Notion sync adds outings, locate them with the `photo-locations` skill (Apple Photos, by date), then:
+- The nightly cron pins new outings automatically (`src/lib/climb-locations.ts`): for each outing without a row it reads photos-api's `GET /api/climb-locations` (the highest geotagged photo linked to the outing, already rounded) and inserts it with `source = 'exif'`, `ON CONFLICT DO NOTHING`. It never edits existing rows, so hand corrections and `hidden` rows stand. Linking a photo to an outing in photos-api admin is all a new pin needs.
+- The `climb_locations` step result lists `unplaced` outings (no geotagged linked photo) and `outside_map` pins (off their place's map or the `/places` overview, which uses the `elsewhere` frame). Neither fails the sync. An `outside_map` entry means the frame in `scripts/build-place-maps.mjs` needs widening, then `npm run maps <slug>` and a commit.
+- For outings with no geotagged linked photo, locate them by hand with the `photo-locations` skill (Apple Photos, by date):
   1. `curl -s https://kylies.photos/api/climbs/options > outings.json`
   2. `python3 <skill>/scripts/locate.py outings.json > located.json` (needs `osxphotos` and Full Disk Access)
   3. `node scripts/outing-locations-sql.mjs outings.json located.json > locations.sql`. It skips points that land outside the outing's state and prints them. Coastal outings often read as "ocean"; check them, then pass `--include id,id`.
