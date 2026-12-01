@@ -73,6 +73,7 @@ export const CATEGORY_ORDER = [
   'climbing-gear',
   'winter-gear',
   'layers',
+  'shoes',
   'backpacking-gear',
   'ski-gear',
   'running-gear',
