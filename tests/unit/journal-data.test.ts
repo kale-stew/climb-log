@@ -4,24 +4,23 @@ import type { DisplayPhoto } from '../../src/lib/photos-client'
 import type { ClimbListItem } from '../../src/lib/types'
 
 describe('countSummits', () => {
-  it('counts each peak once across outings and the peak list', () => {
+  it('counts repeat summit occasions from outings', () => {
     expect(
-      countSummits([
-        'Mount Bierstadt',
-        'Mount Bierstadt,Mount Spalding',
-        null,
-        'Mount Etna',
-        // Completed peaks from the Colorado list, one with typographic quotes
-        'Mount Bierstadt',
-        '"Huerfano Peak"',
-        'Huerfano Peak',
-        'Culebra Peak',
-      ]),
+      countSummits(['Mount Bierstadt', 'Mount Bierstadt,Mount Spalding', null, 'Mount Etna']),
+    ).toBe(4)
+  })
+
+  it('uses completed peaks as a fallback without double-counting outings', () => {
+    expect(
+      countSummits(
+        ['Mount Bierstadt', 'Mount Bierstadt,Mount Spalding'],
+        ['Mount Bierstadt', '"Huerfano Peak"', 'Huerfano Peak', 'Culebra Peak'],
+      ),
     ).toBe(5)
   })
 
   it('ignores empty entries', () => {
-    expect(countSummits(['', ' , ', null])).toBe(0)
+    expect(countSummits(['', ' , ', null], ['', null])).toBe(0)
   })
 })
 
